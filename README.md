@@ -21,13 +21,24 @@
 
 ## 本地运行
 
-**环境要求**：Node.js 20.19+（Vite 8 要求）
+需要 Node.js 20.19+（或 22.12+）。
 
 ```bash
 npm install
 npm run dev
 ```
 
+打开 http://localhost:5173/ 。
+
+## 部署到 GitHub Pages
+
+已配置 GitHub Actions 自动部署（`.github/workflows/deploy.yml`）：
+
+1. 在 GitHub 上创建仓库，将代码推送到 `main` 分支。
+2. 进入仓库 Settings → Pages → Build and deployment，将 Source 设为 **GitHub Actions**。
+3. 之后每次推送到 `main` 都会自动构建并部署。
+
+站点地址为 `https://<用户名>.github.io/<仓库名>/`。构建产物使用相对路径，无需额外配置 base 路径。
 开发服务器默认运行在 `http://localhost:5173/`。
 
 > 说明：原模板端口为 3000，但 Windows 将 2978–3077 保留为系统排除端口，绑定 3000 会报 `EACCES`，因此改用 5173。构建产物使用相对资源路径，可部署在任意子路径下。
