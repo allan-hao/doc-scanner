@@ -89,8 +89,6 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
           audio: false,
           video: {
             facingMode: { ideal: mode },
-            width: { ideal: 3840 },
-            height: { ideal: 2160 },
           },
         });
 
@@ -111,10 +109,15 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
 
         setCameraState('ready');
       } catch (err) {
+        const errName = err instanceof Error ? err.name : 'UnknownError';
         const msg =
-          err instanceof Error && err.name === 'NotAllowedError'
-            ? '未授予摄像头访问权限，请在浏览器设置中允许相机权限，或直接使用系统相机拍照。'
-            : '无法打开实时摄像头，您可以点击下方按钮调用系统相机直接拍摄。';
+          errName === 'NotAllowedError' || errName === 'SecurityError'
+            ? `未授予摄像头访问权限（${errName}），请在浏览器设置中允许相机权限。`
+            : errName === 'NotFoundError' || errName === 'DevicesNotFoundError'
+              ? `没有找到可用的摄像头设备（${errName}）。`
+              : errName === 'OverconstrainedError' || errName === 'ConstraintNotSatisfiedError'
+                ? `摄像头不支持请求的画面参数（${errName}）。`
+                : `无法打开摄像头（${errName}），建议换用系统浏览器重试。`;
         setErrorMsg(msg);
         setCameraState('error');
       }
