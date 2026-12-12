@@ -6,7 +6,7 @@ export interface Point {
 // [topLeft, topRight, bottomRight, bottomLeft]
 export type Quad = [Point, Point, Point, Point];
 
-export type ScanFilterMode = 'magic' | 'bw' | 'grayscale' | 'original';
+export type ScanFilterMode = 'pencil' | 'magic' | 'bw' | 'grayscale' | 'original';
 
 export type WorkspaceViewMode = 'crop' | 'preview' | 'compare';
 

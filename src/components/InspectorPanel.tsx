@@ -25,6 +25,7 @@ interface InspectorPanelProps {
 }
 
 const FILTER_OPTIONS: { id: ScanFilterMode; label: string; desc: string }[] = [
+  { id: 'pencil', label: '作业扫描', desc: '保留铅笔字，自动去灰，题面清楚不变' },
   { id: 'magic', label: '高清文档', desc: '去阴影提亮，保留印章笔迹色彩' },
   { id: 'bw', label: '黑白扫描', desc: '自适应二值化，适合纯文本打印' },
   { id: 'grayscale', label: '灰度打印', desc: '均匀灰阶底色，省墨清晰' },
@@ -66,34 +67,48 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          {FILTER_OPTIONS.map((opt) => {
-            const selected = activePage?.filter === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                disabled={!activePage}
-                onClick={() => onChangeFilter(opt.id)}
-                className={`px-3 py-2 rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                  selected
-                    ? 'border-blue-700 bg-blue-50/70 text-blue-900'
-                    : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
-                }`}
-              >
-                <span className="block text-xs font-semibold whitespace-nowrap">
-                  {opt.label}
-                </span>
-              </button>
-            );
-          })}
+        <div className="space-y-2">
+          <button
+            type="button"
+            disabled={!activePage}
+            onClick={() => onChangeFilter('pencil')}
+            className={`w-full px-3 py-2.5 rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+              activePage?.filter === 'pencil'
+                ? 'border-blue-700 bg-blue-50/70 text-blue-900'
+                : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
+            }`}
+          >
+            <span className="block text-sm font-semibold">作业扫描（推荐）</span>
+            <span className="block text-xs mt-0.5 opacity-70">保留铅笔字，自动去灰，题面清楚不变</span>
+          </button>
+          <details className="text-xs text-slate-500">
+            <summary className="cursor-pointer py-1 select-none hover:text-slate-900">
+              更多模式（黑白 / 灰度 / 原图 / 高清）
+            </summary>
+            <div className="grid grid-cols-2 gap-2 mt-2">
+              {FILTER_OPTIONS.filter((opt) => opt.id !== 'pencil').map((opt) => {
+                const selected = activePage?.filter === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={!activePage}
+                    onClick={() => onChangeFilter(opt.id)}
+                    className={`px-3 py-2 rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                      selected
+                        ? 'border-blue-700 bg-blue-50/70 text-blue-900'
+                        : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
+                    }`}
+                  >
+                    <span className="block text-xs font-semibold whitespace-nowrap">
+                      {opt.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </details>
         </div>
-
-        {activePage && (
-          <p className="mt-2.5 text-xs text-slate-500">
-            {FILTER_OPTIONS.find((f) => f.id === activePage.filter)?.desc}
-          </p>
-        )}
 
         {/* Sliders */}
         <div className="mt-5 space-y-4">
@@ -108,17 +123,19 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               onChangeAdjustments({ ...activePage.adjustments, contrast: val })
             }
           />
-          <SliderRow
-            label="底色漂白去阴影"
-            value={activePage?.adjustments.brightness ?? DEFAULT_ADJUSTMENTS.brightness}
-            min={-35}
-            max={40}
-            disabled={!activePage}
-            onChange={(val) =>
-              activePage &&
-              onChangeAdjustments({ ...activePage.adjustments, brightness: val })
-            }
-          />
+          {activePage?.filter !== 'pencil' && (
+            <SliderRow
+              label="底色漂白去阴影"
+              value={activePage?.adjustments.brightness ?? DEFAULT_ADJUSTMENTS.brightness}
+              min={-35}
+              max={40}
+              disabled={!activePage}
+              onChange={(val) =>
+                activePage &&
+                onChangeAdjustments({ ...activePage.adjustments, brightness: val })
+              }
+            />
+          )}
           {activePage?.filter === 'bw' ? (
             <SliderRow
               label="浅色笔迹保留"

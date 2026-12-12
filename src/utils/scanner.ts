@@ -631,6 +631,25 @@ function applyDocumentFilter(
   const range = Math.max(0.25, whitePoint - blackPoint);
   const inkGamma = Math.max(0.36, Math.min(1.25, 0.78 - adjustments.contrast * 0.0065));
 
+  // 'pencil' — 作业扫描：压平纸张底色，但保留所有深浅笔迹（含浅铅笔），不做二值化/阈值切断
+  if (filter === 'pencil') {
+    const whiteTarget = Math.max(0.84, Math.min(1.06, 0.98 - adjustments.brightness * 0.0022));
+    const strokeGamma = Math.max(0.7, Math.min(1.6, 1 + adjustments.contrast * 0.006));
+    for (let i = 0; i < n; i++) {
+      const p = i * 4;
+      const bg = Math.max(45, paperBg[i]);
+      const ratio = clamp01(lum[i] / bg / whiteTarget);
+      const out = clamp255(255 * Math.pow(ratio, strokeGamma));
+      data[p] = out;
+      data[p + 1] = out;
+      data[p + 2] = out;
+    }
+    if (adjustments.sharpness > 0) {
+      applyUnsharpMask(data, w, h, adjustments.sharpness * 0.8);
+    }
+    return;
+  }
+
   if (filter === 'bw') {
     const bwWhite = Math.max(
       0.70,

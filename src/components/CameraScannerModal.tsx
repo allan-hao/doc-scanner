@@ -265,7 +265,7 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
         {
           corners: cornersToUse,
           rotation: 0,
-          filter: 'magic',
+          filter: 'pencil',
           adjustments: { ...DEFAULT_ADJUSTMENTS },
         },
         2000
@@ -283,7 +283,7 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
         previewUrl: scannedCanvas.toDataURL('image/jpeg', 0.94),
         previewWidth: width,
         previewHeight: height,
-        filter: 'magic',
+        filter: 'pencil',
       };
 
       setShots((prev) => [...prev, newShot]);

@@ -14,6 +14,7 @@ interface PageQueueSidebarProps {
 }
 
 const FILTER_LABELS: Record<ScanFilterMode, string> = {
+  pencil: '作业扫描',
   magic: '高清文档',
   bw: '黑白扫描',
   grayscale: '灰度打印',

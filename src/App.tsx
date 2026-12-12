@@ -111,7 +111,7 @@ export default function App() {
 
             for (const pdfPage of extracted) {
               const img = await loadImage(pdfPage.objectUrl);
-              const initialFilter: ScanFilterMode = 'magic';
+              const initialFilter: ScanFilterMode = 'pencil';
               const initialAdj = { ...DEFAULT_ADJUSTMENTS };
               const fullCorners = FULL_QUAD.map((p) => ({ ...p })) as Quad;
               const { canvas, width, height } = renderScannedPage(
@@ -151,7 +151,7 @@ export default function App() {
         try {
           const img = await loadImage(objectUrl);
           const detected = detectDocumentCorners(img, 0);
-          const initialFilter: ScanFilterMode = 'magic';
+          const initialFilter: ScanFilterMode = 'pencil';
           const initialAdj = { ...DEFAULT_ADJUSTMENTS };
           const { canvas, width, height } = renderScannedPage(
             img,
@@ -210,7 +210,7 @@ export default function App() {
         {
           corners: sample.suggestedCorners,
           rotation: 0,
-          filter: 'magic',
+          filter: 'pencil',
           adjustments: { ...DEFAULT_ADJUSTMENTS },
         },
         1300
@@ -225,7 +225,7 @@ export default function App() {
         fileSize: sample.fileSize,
         rotation: 0,
         corners: sample.suggestedCorners,
-        filter: 'magic',
+        filter: 'pencil',
         adjustments: { ...DEFAULT_ADJUSTMENTS },
         previewUrl: canvas.toDataURL('image/jpeg', 0.9),
         previewWidth: width,
