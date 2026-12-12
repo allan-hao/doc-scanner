@@ -566,9 +566,11 @@ function boostInkDensity(d: number, inkGamma: number): number {
 
 function applyUnsharpMask(data: Uint8ClampedArray, w: number, h: number, amount: number): void {
   if (amount <= 0) return;
-  const strength = (amount / 100) * 1.1;
+  const strength = (amount / 100) * 1.35;
   const copy = new Uint8ClampedArray(data);
 
+  // 3x3 weighted Gaussian blur (center 4, edge 2, corner 1) gives a much
+  // stronger, more natural high-pass than the old 4-neighbour cross.
   for (let y = 1; y < h - 1; y++) {
     for (let x = 1; x < w - 1; x++) {
       const idx = (y * w + x) * 4;
@@ -577,11 +579,13 @@ function applyUnsharpMask(data: Uint8ClampedArray, w: number, h: number, amount:
       for (let c = 0; c < 3; c++) {
         const center = copy[idx + c];
         const blur =
-          (copy[idx - 4 + c] +
-            copy[idx + 4 + c] +
-            copy[idx - w * 4 + c] +
-            copy[idx + w * 4 + c]) *
-          0.25;
+          (center * 4 +
+            (copy[idx - 4 + c] + copy[idx + 4 + c] + copy[idx - w * 4 + c] + copy[idx + w * 4 + c]) * 2 +
+            (copy[idx - w * 4 - 4 + c] +
+              copy[idx - w * 4 + 4 + c] +
+              copy[idx + w * 4 - 4 + c] +
+              copy[idx + w * 4 + 4 + c])) /
+          16;
         data[idx + c] = clamp255(center + (center - blur) * strength);
       }
     }
@@ -743,7 +747,8 @@ export function renderScannedPage(
   page: Pick<DocumentPage, 'corners' | 'rotation' | 'filter' | 'adjustments'>,
   maxOutputDim = 2000
 ): { canvas: HTMLCanvasElement; width: number; height: number } {
-  const srcCanvas = getRotatedCanvas(img, page.rotation, Math.max(maxOutputDim, 2600));
+  // 从更高分辨率的源图采样，透视变换才有足够细节，避免输出发虚
+  const srcCanvas = getRotatedCanvas(img, page.rotation, Math.max(maxOutputDim, 3600));
   const srcW = srcCanvas.width;
   const srcH = srcCanvas.height;
   const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
@@ -773,6 +778,8 @@ export function renderScannedPage(
 
   if (isFullFrame) {
     // Fast crisp browser resampling when no perspective crop is needed (e.g. PDF pages or tightly framed sheets)
+    outCtx.imageSmoothingEnabled = true;
+    outCtx.imageSmoothingQuality = 'high';
     outCtx.drawImage(srcCanvas, 0, 0, outW, outH);
     dstImg = outCtx.getImageData(0, 0, outW, outH);
   } else {
@@ -819,35 +826,61 @@ export function renderScannedPage(
         if (sx >= 0 && sx <= maxX && sy >= 0 && sy <= maxY) {
           const x0 = sx | 0;
           const y0 = sy | 0;
-          const x1 = x0 < maxX ? x0 + 1 : maxX;
-          const y1 = y0 < maxY ? y0 + 1 : maxY;
           const fx = sx - x0;
           const fy = sy - y0;
-          const fx1 = 1 - fx;
-          const fy1 = 1 - fy;
 
-          const w00 = fx1 * fy1;
-          const w10 = fx * fy1;
-          const w01 = fx1 * fy;
-          const w11 = fx * fy;
+          // Catmull-Rom 双三次插值：保留文字边缘，远好于双线性的 4 点混合
+          const fx2 = fx * fx;
+          const fx3 = fx2 * fx;
+          const wx0 = -0.5 * fx + fx2 - 0.5 * fx3;
+          const wx1 = 1 - 2.5 * fx2 + 1.5 * fx3;
+          const wx2 = 0.5 * fx + 2 * fx2 - 1.5 * fx3;
+          const wx3 = -0.5 * fx2 + 0.5 * fx3;
+          const fy2 = fy * fy;
+          const fy3 = fy2 * fy;
+          const wy0 = -0.5 * fy + fy2 - 0.5 * fy3;
+          const wy1 = 1 - 2.5 * fy2 + 1.5 * fy3;
+          const wy2 = 0.5 * fy + 2 * fy2 - 1.5 * fy3;
+          const wy3 = -0.5 * fy2 + 0.5 * fy3;
 
-          const i00 = (y0 * srcW + x0) * 4;
-          const i10 = (y0 * srcW + x1) * 4;
-          const i01 = (y1 * srcW + x0) * 4;
-          const i11 = (y1 * srcW + x1) * 4;
+          const xa = x0 > 0 ? x0 - 1 : 0;
+          const xb = x0;
+          const xc = x0 + 1 < srcW ? x0 + 1 : maxX;
+          const xd = x0 + 2 < srcW ? x0 + 2 : maxX;
+          const ya = y0 > 0 ? y0 - 1 : 0;
+          const yb = y0;
+          const yc = y0 + 1 < srcH ? y0 + 1 : maxY;
+          const yd = y0 + 2 < srcH ? y0 + 2 : maxY;
 
-          dstData[dstIdx] =
-            srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11;
-          dstData[dstIdx + 1] =
-            srcData[i00 + 1] * w00 +
-            srcData[i10 + 1] * w10 +
-            srcData[i01 + 1] * w01 +
-            srcData[i11 + 1] * w11;
-          dstData[dstIdx + 2] =
-            srcData[i00 + 2] * w00 +
-            srcData[i10 + 2] * w10 +
-            srcData[i01 + 2] * w01 +
-            srcData[i11 + 2] * w11;
+          const r0 = ya * srcW;
+          const r1 = yb * srcW;
+          const r2 = yc * srcW;
+          const r3 = yd * srcW;
+
+          for (let c = 0; c < 3; c++) {
+            const row0 =
+              srcData[(r0 + xa) * 4 + c] * wx0 +
+              srcData[(r0 + xb) * 4 + c] * wx1 +
+              srcData[(r0 + xc) * 4 + c] * wx2 +
+              srcData[(r0 + xd) * 4 + c] * wx3;
+            const row1 =
+              srcData[(r1 + xa) * 4 + c] * wx0 +
+              srcData[(r1 + xb) * 4 + c] * wx1 +
+              srcData[(r1 + xc) * 4 + c] * wx2 +
+              srcData[(r1 + xd) * 4 + c] * wx3;
+            const row2 =
+              srcData[(r2 + xa) * 4 + c] * wx0 +
+              srcData[(r2 + xb) * 4 + c] * wx1 +
+              srcData[(r2 + xc) * 4 + c] * wx2 +
+              srcData[(r2 + xd) * 4 + c] * wx3;
+            const row3 =
+              srcData[(r3 + xa) * 4 + c] * wx0 +
+              srcData[(r3 + xb) * 4 + c] * wx1 +
+              srcData[(r3 + xc) * 4 + c] * wx2 +
+              srcData[(r3 + xd) * 4 + c] * wx3;
+
+            dstData[dstIdx + c] = row0 * wy0 + row1 * wy1 + row2 * wy2 + row3 * wy3;
+          }
           dstData[dstIdx + 3] = 255;
         } else {
           dstData[dstIdx] = 255;
