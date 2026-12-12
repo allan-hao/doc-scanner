@@ -179,45 +179,153 @@ export function detectDocumentCornersFromCanvas(analysisCanvas: HTMLCanvasElemen
       }
     }
 
-    let tlScore = Infinity;
-    let brScore = -Infinity;
-    let trScore = -Infinity;
-    let blScore = Infinity;
+    // Collect edge points from the middle 90% of scanlines, then fit each edge
+    // with a robust least-squares line and intersect them to obtain corners.
+    const topPts: Point[] = [];
+    const bottomPts: Point[] = [];
+    const leftPts: Point[] = [];
+    const rightPts: Point[] = [];
+    const xFrom = Math.max(1, Math.floor(w * 0.06));
+    const xTo = Math.min(w - 2, Math.ceil(w * 0.94));
+    const yFrom = Math.max(1, Math.floor(h * 0.06));
+    const yTo = Math.min(h - 2, Math.ceil(h * 0.94));
 
-    let tl: Point = { x: 0, y: 0 };
-    let tr: Point = { x: 1, y: 0 };
-    let br: Point = { x: 1, y: 1 };
-    let bl: Point = { x: 0, y: 1 };
-    let count = 0;
-
-    for (let y = 1; y < h - 1; y++) {
-      for (let x = 1; x < w - 1; x++) {
-        if (!clean[y * w + x]) continue;
-        count++;
-        const s1 = x + y;
-        const s2 = x - y;
-        if (s1 < tlScore) {
-          tlScore = s1;
-          tl = { x: x / w, y: y / h };
+    for (let x = xFrom; x <= xTo; x++) {
+      for (let y = 0; y < h; y++) {
+        if (clean[y * w + x]) {
+          topPts.push({ x, y });
+          break;
         }
-        if (s1 > brScore) {
-          brScore = s1;
-          br = { x: x / w, y: y / h };
+      }
+      for (let y = h - 1; y >= 0; y--) {
+        if (clean[y * w + x]) {
+          bottomPts.push({ x, y });
+          break;
         }
-        if (s2 > trScore) {
-          trScore = s2;
-          tr = { x: x / w, y: y / h };
+      }
+    }
+    for (let y = yFrom; y <= yTo; y++) {
+      for (let x = 0; x < w; x++) {
+        if (clean[y * w + x]) {
+          leftPts.push({ x, y });
+          break;
         }
-        if (s2 < blScore) {
-          blScore = s2;
-          bl = { x: x / w, y: y / h };
+      }
+      for (let x = w - 1; x >= 0; x--) {
+        if (clean[y * w + x]) {
+          rightPts.push({ x, y });
+          break;
         }
       }
     }
 
-    const area = polygonArea([tl, tr, br, bl]);
-    if (count > n * 0.14 && area > 0.18 && area < 0.96) {
-      return [tl, tr, br, bl];
+    const fallback: Quad = [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 1, y: 1 },
+      { x: 0, y: 1 },
+    ];
+    if (
+      topPts.length < 10 ||
+      bottomPts.length < 10 ||
+      leftPts.length < 10 ||
+      rightPts.length < 10
+    ) {
+      return fallback;
+    }
+
+    type EdgeLine = { a: number; b: number };
+    // RANSAC: sample pairs of points, keep the line with the largest inlier set,
+    // then refine with least squares. Robust to corners and skewed scanlines,
+    // which otherwise drag a plain least-squares fit off the true edge.
+    const fitEdgeLine = (pts: Point[], vertical: boolean): EdgeLine | null => {
+      const tol = Math.max(2.5, Math.min(w, h) * 0.035);
+      const cnt = pts.length;
+      if (cnt < 4) return null;
+      let bestA = 0;
+      let bestB = 0;
+      let bestInliers = 0;
+      const iterations = Math.min(40, cnt * 2);
+      for (let iter = 0; iter < iterations; iter++) {
+        const i1 = (Math.random() * cnt) | 0;
+        let i2 = (Math.random() * cnt) | 0;
+        if (i2 === i1) i2 = (i2 + 1) % cnt;
+        const p1 = pts[i1];
+        const p2 = pts[i2];
+        const x1 = vertical ? p1.y : p1.x;
+        const y1 = vertical ? p1.x : p1.y;
+        const x2 = vertical ? p2.y : p2.x;
+        const y2 = vertical ? p2.x : p2.y;
+        if (Math.abs(x2 - x1) < 2) continue;
+        const a = (y2 - y1) / (x2 - x1);
+        const b = y1 - a * x1;
+        let inliers = 0;
+        for (const p of pts) {
+          const px = vertical ? p.y : p.x;
+          const py = vertical ? p.x : p.y;
+          if (Math.abs(py - (a * px + b)) <= tol) inliers++;
+        }
+        if (inliers > bestInliers) {
+          bestInliers = inliers;
+          bestA = a;
+          bestB = b;
+        }
+      }
+      if (bestInliers < Math.max(6, cnt * 0.2)) return null;
+      const inlierPts: Point[] = [];
+      let sx = 0;
+      let sy = 0;
+      for (const p of pts) {
+        const px = vertical ? p.y : p.x;
+        const py = vertical ? p.x : p.y;
+        if (Math.abs(py - (bestA * px + bestB)) <= tol) {
+          inlierPts.push(p);
+          sx += px;
+          sy += py;
+        }
+      }
+      const n = inlierPts.length;
+      if (n < 4) return { a: bestA, b: bestB };
+      const mx = sx / n;
+      const my = sy / n;
+      let num = 0;
+      let den = 0;
+      for (const p of inlierPts) {
+        const px = vertical ? p.y : p.x;
+        const py = vertical ? p.x : p.y;
+        num += (px - mx) * (py - my);
+        den += (px - mx) * (px - mx);
+      }
+      if (den < 1e-6) return { a: bestA, b: bestB };
+      const a = num / den;
+      return { a, b: my - a * mx };
+    };
+
+    const top = fitEdgeLine(topPts, false);
+    const bottom = fitEdgeLine(bottomPts, false);
+    const left = fitEdgeLine(leftPts, true);
+    const right = fitEdgeLine(rightPts, true);
+    if (!top || !bottom || !left || !right) return fallback;
+
+    const intersect = (v: EdgeLine, hz: EdgeLine): Point => {
+      const denom = 1 - v.a * hz.a;
+      if (Math.abs(denom) < 1e-5) return { x: w / 2, y: h / 2 };
+      const x = (v.a * hz.b + v.b) / denom;
+      return { x, y: hz.a * x + hz.b };
+    };
+
+    const quad: Quad = [
+      intersect(left, top),
+      intersect(right, top),
+      intersect(right, bottom),
+      intersect(left, bottom),
+    ].map((p) => ({ x: clamp01(p.x / w), y: clamp01(p.y / h) })) as Quad;
+
+    let count = 0;
+    for (let i = 0; i < n; i++) if (clean[i]) count++;
+    const area = polygonArea(quad);
+    if (count > n * 0.12 && area > 0.18 && area < 0.96) {
+      return quad;
     }
   }
 
@@ -626,7 +734,7 @@ function applyDocumentFilter(
   }
 
   if (adjustments.sharpness > 0) {
-    applyUnsharpMask(data, w, h, adjustments.sharpness);
+    applyUnsharpMask(data, w, h, adjustments.sharpness * 1.3);
   }
 }
 

@@ -268,7 +268,7 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
           filter: 'magic',
           adjustments: { ...DEFAULT_ADJUSTMENTS },
         },
-        1650
+        2000
       );
 
       const shotNum = shots.length + 1;
