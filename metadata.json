@@ -1,0 +1,6 @@
+{
+  "name": "墨迹扫描",
+  "description": "在线文稿扫描与文档增强工作台，支持拍照实时扫描、拖拽上传图片与 PDF、四点透视纠偏、试卷铅笔清晰化增强，以及多页 PDF 和多图片批量下载。",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
